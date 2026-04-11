@@ -5,16 +5,24 @@ OLD/
 node_modules/
 vendor/
 
-# Environment and secrets
+# Environment and secrets (Discord token, API keys — never commit)
 .env
 .env.*
 !.env.example
+secrets.json
+discord_token.txt
+*.pem
 
 # Logs and debug
 *.log
+log.txt
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# DabBot local runtime data (created by bot / installer)
+journal.txt
+macros.json
 
 # OS
 .DS_Store

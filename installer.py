@@ -1,9 +1,9 @@
 """
-DabBot Environment Installer (Rev 26)
-=====================================
+DabBot Environment Installer (Revision 40)
+==========================================
 A setup utility for the DabBot project. This script automates the initialization
 process by installing dependencies, verifying the environment, and creating
-necessary data files (journals, macros) required for Rev 26 features.
+necessary data files (journals, macros) for DabBot Revision 40.
 
 Usage:
     Run this script directly via Python:
@@ -29,7 +29,7 @@ def get_script_directory():
 def print_header():
     """Prints a visual header for the installer."""
     print("======================================================")
-    print("       DABBOT ENVIRONMENT INSTALLER (Rev 26)          ")
+    print("       DABBOT ENVIRONMENT INSTALLER (Revision 40)     ")
     print("======================================================")
     print("")
 
@@ -79,7 +79,7 @@ def install_requirements(base_dir):
 
 def create_default_files(base_dir):
     """
-    Creates necessary data files for Rev 26 features if they are missing.
+    Creates necessary data files for DabBot if they are missing.
     - journal.txt: For persistent logs.
     - macros.json: For user dice shortcuts.
     """
@@ -141,7 +141,7 @@ def main():
 
     # Run Installation
     if install_requirements(base_dir):
-        # Initialize Data Files (New in Rev 26)
+        # Initialize default data files (journal, macros)
         create_default_files(base_dir)
 
         # Verify Config

@@ -1,20 +1,22 @@
 """
-DabBot Rev 31 - The Precision Artificer (Item Fix)
-==================================================
+DabBot Revision 40 — Release alignment
+======================================
 A Discord bot combining utility tools with a distinct AI persona.
 
-Updates in Rev 31:
-- Added 'items' (Adventuring Gear) to Priority Search.
-- Ensures '!lookup items [name]' targets /v2/items/ correctly.
-- Maintained Exact Match precision.
+Updates in Revision 40:
+- Unified Revision 40 across bot, installer, Windows launcher, README, and command reference.
+
+Still in this build: Open5e v2 lookup (items in priority search; targeted `!lookup items …` to `/v2/items/`),
+Gemini chat from `persona.txt`, channel-scoped persona when `APPROVED_CHANNELS` is set.
 
 Author: Dack's DND Tools Project
-Date: January 2026
+Date: April 2026
 """
 
 import os
 import re
 import logging
+from pathlib import Path
 import asyncio
 import io
 import random
@@ -24,19 +26,22 @@ from datetime import datetime
 from typing import Optional, Dict, Any, List
 
 import discord
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 from PIL import Image
 from google import genai
 from google.genai import types
-from google.genai import errors
 
 # ==========================================
 # 1. CONFIGURATION & SETUP
 # ==========================================
 
-load_dotenv()
+_ENV_PATH = Path(__file__).resolve().parent / '.env'
+# override=True: values in .env win over pre-set machine/shell environment variables
+load_dotenv(_ENV_PATH, override=True)
+# Gemini key is read only from this .env file (not from os.environ leftovers)
+_gemini_raw = dotenv_values(_ENV_PATH).get('GEMINI_API_KEY')
+GEMINI_API_KEY = (_gemini_raw.strip() if _gemini_raw else '') or None
 DISCORD_TOKEN = os.getenv('DISCORD_TOKEN')
-GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
 
 try:
     MAIN_CHANNEL_ID = int(os.getenv('MAIN_CHANNEL_ID', '0'))
@@ -53,6 +58,15 @@ BOT_NAMES = [name.strip().lower() for name in names_env.split(',')]
 
 triggers_env = os.getenv('TRIGGER_WORDS', 'clanker')
 TRIGGER_WORDS = [word.strip().lower() for word in triggers_env.split(',')]
+
+# GIF: https://discord.com/channels/1312223779954495589/1424939214952464484/1492328495668527225
+DAB_GIF_URL = (os.getenv('DAB_GIF_URL') or '').strip()
+try:
+    DAB_GIF_SOURCE_CHANNEL_ID = int(os.getenv('DAB_GIF_SOURCE_CHANNEL_ID', '1424939214952464484'))
+    DAB_GIF_SOURCE_MESSAGE_ID = int(os.getenv('DAB_GIF_SOURCE_MESSAGE_ID', '1492328495668527225'))
+except (TypeError, ValueError):
+    DAB_GIF_SOURCE_CHANNEL_ID = 1424939214952464484
+    DAB_GIF_SOURCE_MESSAGE_ID = 1492328495668527225
 
 PERSONA_FILE = 'persona.txt'
 JOURNAL_FILE = 'journal.txt'
@@ -71,6 +85,17 @@ console_handler = logging.StreamHandler()
 console_handler.setLevel(logging.INFO)
 logging.getLogger().addHandler(console_handler)
 
+if not GEMINI_API_KEY and os.environ.get('GEMINI_API_KEY'):
+    logging.warning(
+        'GEMINI_API_KEY is set in the process environment but ignored; '
+        'this bot uses only %s for Gemini. Put the key there and restart.',
+        _ENV_PATH,
+    )
+elif GEMINI_API_KEY:
+    logging.info('Gemini API key loaded from %s', _ENV_PATH)
+else:
+    logging.warning('GEMINI_API_KEY missing or empty in %s', _ENV_PATH)
+
 try:
     client = genai.Client(api_key=GEMINI_API_KEY)
 except Exception as e:
@@ -81,6 +106,8 @@ intents = discord.Intents.default()
 intents.message_content = True
 bot = discord.Client(intents=intents)
 chat_sessions = {}
+_dab_gif_url_cache: Optional[str] = None
+_startup_message_sent = False
 
 # ==========================================
 # 2. API ENDPOINT MAPPING
@@ -138,13 +165,22 @@ def get_system_instruction() -> str:
     formatted_triggers = ", ".join(TRIGGER_WORDS)
     technical_rules = f"""
 
-    5. CRITICAL SYSTEM RULES:
-       - BREVITY: Keep responses SHORT. 2-3 sentences max.
-       - HATED WORDS: The words "{formatted_triggers}" are racial slurs.
-       - VISION: Analyze images via cybernetic eye.
-       - KNOWLEDGE: Explain rules like a goblin engineer (combustion, mechanics, yield).
+    (APPENDED — OVERRIDES NOTHING, BUT OBEY THESE)
+    - BREVITY: Keep responses SHORT. 2-3 sentences max.
+    - HATED WORDS: The words "{formatted_triggers}" are racial slurs.
+    - VISION: Analyze images via cybernetic eye.
+    - KNOWLEDGE: Explain rules like a goblin engineer (combustion, mechanics, yield).
     """
     return base_persona + technical_rules
+
+def format_gemini_user_error(exc: BaseException) -> str:
+    text = str(exc).lower()
+    if any(s in text for s in ('api key expired', 'api_key_invalid', 'api key invalid')):
+        return (
+            '⚠️ **Gemini API key is invalid or expired.** '
+            'Create a new key at [Google AI Studio](https://aistudio.google.com/apikey), set `GEMINI_API_KEY` in `.env`, and restart the bot.'
+        )
+    return f'⚠️ Error: {exc}'
 
 def load_macros() -> Dict[str, Dict[str, str]]:
     if not os.path.exists(MACROS_FILE): return {}
@@ -156,6 +192,30 @@ def save_macros(data: Dict[str, Dict[str, str]]) -> None:
     try:
         with open(MACROS_FILE, 'w') as f: json.dump(data, f, indent=4)
     except Exception: pass
+
+async def resolve_dab_gif_url() -> Optional[str]:
+    """CDN URL from DAB_GIF_URL or the attachment on the configured source message."""
+    global _dab_gif_url_cache
+    if _dab_gif_url_cache:
+        return _dab_gif_url_cache
+    if DAB_GIF_URL:
+        _dab_gif_url_cache = DAB_GIF_URL
+        return _dab_gif_url_cache
+    try:
+        ch = bot.get_channel(DAB_GIF_SOURCE_CHANNEL_ID)
+        if ch is None:
+            ch = await bot.fetch_channel(DAB_GIF_SOURCE_CHANNEL_ID)
+        src = await ch.fetch_message(DAB_GIF_SOURCE_MESSAGE_ID)
+        if src.attachments:
+            _dab_gif_url_cache = src.attachments[0].url
+            return _dab_gif_url_cache
+        for emb in src.embeds:
+            if emb.image and emb.image.url:
+                _dab_gif_url_cache = emb.image.url
+                return _dab_gif_url_cache
+    except Exception as e:
+        logging.warning(f"resolve_dab_gif_url: {e}")
+    return None
 
 def fetch_from_api(endpoint: str, query: str, exact_match: bool = False) -> Optional[Dict[str, Any]]:
     """
@@ -266,10 +326,32 @@ def build_dynamic_embed(result: Dict[str, Any]) -> discord.Embed:
 
 @bot.event
 async def on_ready():
+    global _startup_message_sent
     logging.info('=' * 40)
-    logging.info(f' DabBot Rev 31 is ONLINE')
-    logging.info(f' System: Encyclopedia Mode (Items Added)')
+    logging.info(' DabBot Revision 40 is ONLINE')
+    logging.info(' System: Encyclopedia mode (Open5e + Gemini persona)')
     logging.info('=' * 40)
+
+    if _startup_message_sent:
+        return
+    target_id = MAIN_CHANNEL_ID or (APPROVED_CHANNELS[0] if APPROVED_CHANNELS else None)
+    if not target_id:
+        logging.warning('Startup message skipped: set MAIN_CHANNEL_ID or APPROVED_CHANNELS in .env')
+        _startup_message_sent = True
+        return
+    try:
+        ch = bot.get_channel(target_id)
+        if ch is None:
+            ch = await bot.fetch_channel(target_id)
+        if ch is not None:
+            await ch.send(
+                '*[Systems online]* DabBot Revision 40 — encyclopedia mode. `!help` for the manual.'
+            )
+        else:
+            logging.warning(f'Startup message: channel {target_id} not found')
+    except Exception as e:
+        logging.warning(f'Startup message failed: {e}')
+    _startup_message_sent = True
 
 @bot.event
 async def on_message(message):
@@ -280,12 +362,23 @@ async def on_message(message):
     # --- GLOBAL UTILITIES ---
 
     if msg_content == "!help":
-        embed = discord.Embed(title="🛠️ RUSS T. MANUAL (Rev 31)", color=EMBED_COLOR)
+        embed = discord.Embed(title="🛠️ RUSS T. MANUAL (Revision 40)", color=EMBED_COLOR)
         if bot.user.avatar: embed.set_thumbnail(url=bot.user.avatar.url)
         embed.add_field(name="🎲 DICE", value="`!roll 1d20`\n`!save sword 2d6`", inline=False)
         embed.add_field(name="🔎 COMPENDIUM", value="`!lookup [name]` (Auto-search)\n`!lookup [category] [name]` (Targeted)", inline=False)
-        embed.add_field(name="🤖 SYSTEM", value="`!memorywipe`\n`@Russ T.` (Chat)", inline=False)
+        embed.add_field(name="🤖 SYSTEM", value="`!memorywipe`\n`!explode` (GIF)\n`@Russ T.` (Chat)", inline=False)
         await message.reply(embed=embed)
+        return
+
+    if msg_content == "!explode":
+        url = await resolve_dab_gif_url()
+        if url:
+            await message.channel.send(url)
+        else:
+            await message.reply(
+                "*[Static]* Can't load that GIF. Put the CDN link in `.env` as `DAB_GIF_URL=...`, "
+                "or let the bot access the channel from the original message."
+            )
         return
 
     if msg_content.startswith("!save "):
@@ -356,18 +449,21 @@ async def on_message(message):
             logging.error(f"Embed Error: {e}")
             await message.reply(f"Found '{query}' in {result['type']}, but display failed.")
 
-        try:
-            async with message.channel.typing():
-                lookup_chat = client.chats.create(
-                    model=MODEL_NAME,
-                    config=types.GenerateContentConfig(temperature=0.7, system_instruction=get_system_instruction())
-                )
-                data = result['data']
-                context = data.get('desc') or data.get('description') or str(data.get('actions')) or "No detailed data."
-                prompt = f"Official rule for '{data.get('name')}': {context[:1500]}. Explain mechanics briefly in goblin persona."
-                response = lookup_chat.send_message(prompt)
-                await message.reply(response.text)
-        except Exception: pass
+        if client:
+            try:
+                async with message.channel.typing():
+                    lookup_chat = client.chats.create(
+                        model=MODEL_NAME,
+                        config=types.GenerateContentConfig(temperature=0.7, system_instruction=get_system_instruction())
+                    )
+                    data = result['data']
+                    context = data.get('desc') or data.get('description') or str(data.get('actions')) or "No detailed data."
+                    prompt = f"Official rule for '{data.get('name')}': {context[:1500]}. Explain mechanics briefly in goblin persona."
+                    response = lookup_chat.send_message(prompt)
+                    await message.reply(response.text)
+            except Exception as e:
+                logging.warning(f"Lookup Gemini: {e}")
+                await message.reply(format_gemini_user_error(e))
         return
 
     if msg_content.startswith("!note "):
@@ -406,6 +502,10 @@ async def on_message(message):
             if c: await c.send(f"Oi {message.author.mention}! Go to {c.mention}!")
         return
 
+    if not client:
+        await message.reply("*[Static]* Gemini not configured — set `GEMINI_API_KEY` in `.env`.")
+        return
+
     try:
         async with message.channel.typing():
             if message.channel.id not in chat_sessions:
@@ -429,6 +529,6 @@ async def on_message(message):
             await message.reply(response.text)
     except Exception as e:
         logging.error(f"Crash: {e}")
-        await message.reply(f"⚠️ Error: {e}")
+        await message.reply(format_gemini_user_error(e))
 
 bot.run(DISCORD_TOKEN)
