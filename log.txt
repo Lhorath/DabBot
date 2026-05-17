@@ -1,0 +1,5 @@
+2026-04-28 23:03:54 - WARNING - GEMINI_API_KEY missing or empty in D:\GitHub\DabBot\.env
+2026-04-28 23:03:54 - CRITICAL - Failed to initialize Gemini Client: No API key was provided. Please pass a valid API key. Learn how to create an API key at https://ai.google.dev/gemini-api/docs/api-key.
+2026-04-28 23:03:54 - WARNING - PyNaCl is not installed, voice will NOT be supported
+2026-04-28 23:03:54 - WARNING - davey is not installed, voice will NOT be supported
+2026-04-28 23:03:54 - INFO - logging in using static token
