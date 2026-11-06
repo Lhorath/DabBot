@@ -1,9 +1,10 @@
 @echo off
-title DabBot - Russ T. Edition (Revision 40)
+title DabBot - Russ T. Edition
 color 0a
 
 :: ======================================================
-:: DABBOT LAUNCHER - REVISION 40
+:: DABBOT LAUNCHER
+:: Revision is defined in VERSION (shown after Python starts).
 :: ======================================================
 :: This script checks for critical files and launches
 :: the main Python bot logic.
@@ -17,7 +18,7 @@ echo ------------------------------------------------------
 if not exist "bot.py" (
     color 0c
     echo [CRITICAL ERROR] 'bot.py' is missing!
-    echo Please ensure you have installed the Revision 40 files correctly.
+    echo Please ensure you have installed the DabBot release files correctly.
     pause
     exit
 )
@@ -35,6 +36,11 @@ if not exist ".env" (
 :: 3. Verify Dependencies File (Optional Check)
 if not exist "requirements.txt" (
     echo [WARNING] 'requirements.txt' is missing.
+)
+
+if exist "VERSION" (
+    set /p DABBOT_REV=<VERSION
+    echo   [OK] VERSION file: Revision %DABBOT_REV%
 )
 
 echo.

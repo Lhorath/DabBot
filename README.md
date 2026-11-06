@@ -2,11 +2,22 @@
 
 > Python Discord bot combining dice rolling, Open5e D&D compendium lookup, a shared journal, and a Gemini-powered "Russ T." persona.
 
-**Codename:** *The Visual Artificer* · **Revision:** 40
+**Codename:** *The Visual Artificer* · **Revision:** see [`VERSION`](VERSION) (currently **41**)
 
 ## Overview
 
-DabBot ("Russ T.") is a single-process Python Discord bot that blends text-command utilities with a channel-scoped AI persona driven by Google Gemini. Everything is plain messages — no slash commands. For categories, env tuning, and edge cases, see [commands.md](commands.md).
+DabBot ("Russ T.") is a single-process Python Discord bot that blends text-command utilities with a channel-scoped AI persona driven by Google Gemini. Everything is plain messages — no slash commands.
+
+Further reading:
+
+- [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [docs/COMMANDS.md](docs/COMMANDS.md) · root [commands.md](commands.md)
+- [docs/PERSONA.md](docs/PERSONA.md)
+- [docs/GEMINI_INTEGRATION.md](docs/GEMINI_INTEGRATION.md)
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md)
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- [docs/STABLE_RELEASE_AUDIT.md](docs/STABLE_RELEASE_AUDIT.md)
 
 ## Features
 
@@ -19,87 +30,88 @@ DabBot ("Russ T.") is a single-process Python Discord bot that blends text-comma
 
 ## Requirements
 
-- Python **3.12+** (3.x generally)
-- A Discord bot token with **Message Content Intent** enabled in the Developer Portal
+- Python **3.12+**
+- A Discord bot token with **Message Content Intent** enabled
 - A Gemini API key for AI features (optional — utilities work without it)
 
-## Quick Start
+## Installation
 
-1. Run the installer:
+```powershell
+cd C:\GITHUB\DabBot
+.\scripts\setup_dev.ps1
+.\.venv\Scripts\Activate.ps1
+```
 
-   ```bash
-   python installer.py
-   ```
+Or:
 
-   Or install manually:
+```bash
+python -m venv .venv
+# activate, then:
+pip install -r requirements.txt
+# for tests:
+pip install -r requirements-dev.txt
+```
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+You can also run `python installer.py` for a runtime-oriented install that seeds `journal.txt` / `macros.json`.
 
-2. Copy [`.env.example`](.env.example) to `.env` and set `DISCORD_TOKEN` and `GEMINI_API_KEY`.
-3. Keep `persona.txt` for full character behavior.
-4. Launch the bot:
+## Environment setup
 
-   ```bash
-   python bot.py
-   ```
+1. Copy [`.env.example`](.env.example) to `.env`.
+2. Set `DISCORD_TOKEN` and (for AI) `GEMINI_API_KEY`.
+3. Optionally set channel IDs and trigger lists — see [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+4. Keep `persona.txt` in the project root (do not replace with generic prompts).
 
-   On Windows, double-click `starter.bat`.
+Never commit `.env`.
 
-## Environment Variables
+## Starting the bot
 
-| Variable | Required | Purpose |
-|----------|----------|---------|
-| `DISCORD_TOKEN` | Yes | Bot login |
-| `GEMINI_API_KEY` | For AI | Loaded from `.env` only (not shell env) |
-| `MAIN_CHANNEL_ID` | No | Startup message; redirect for AI in wrong channel |
-| `APPROVED_CHANNELS` | No | Comma-separated channel IDs where AI may reply |
-| `BOT_NAMES` | No | Substrings that wake the AI (default: `russ t`) |
-| `TRIGGER_WORDS` | No | Trigger words (default: `clanker`) |
-| `DAB_GIF_URL` | No | Direct URL for `!explode` |
+```bash
+python bot.py
+```
 
-## Command Reference
+On Windows: double-click `starter.bat`.
 
-| Area | Commands |
-|------|----------|
-| Dice | `!roll 1d20`, `!roll 2d6 1d4`, `!save sword 2d6`, `!roll sword` |
-| Journal | `!note …`, `!readnotes` (last 10 lines) |
-| Compendium | `!lookup …` — embed + AI summary |
-| System | `!help`, `!memorywipe`, `!explode` |
-| Persona | `@Bot`, name match, or `TRIGGER_WORDS`; image attachments analyzed |
+## Tests
 
-Full reference: [commands.md](commands.md)
+```bash
+pytest
+```
 
-## Architecture
+No live Discord or Gemini credentials are required for the unit suite.
 
-**Message pipeline (order matters):**
-
-1. Ignore the bot's own messages.
-2. Normalize content to lowercase for command matching.
-3. Handle utilities (`!help`, `!roll`, `!lookup`, `!note`, `!readnotes`, `!memorywipe`, `!explode`, `!save`) — each returns early.
-4. Check AI triggers: bot mention, `BOT_NAMES` substring, or `TRIGGER_WORDS`.
-5. If `APPROVED_CHANNELS` is set and channel is not listed, redirect to `MAIN_CHANNEL_ID`.
-6. If Gemini is not configured, reply with an error.
-7. Otherwise, use or create `chat_sessions[channel_id]`, optionally attach images, send to Gemini.
-
-## Project Layout
+## Project layout
 
 | Path | Purpose |
 |------|---------|
+| `VERSION` | Current revision number (single source of truth) |
 | `bot.py` | All bot logic |
-| `installer.py` | pip install + seed `journal.txt` / `macros.json` |
+| `installer.py` | pip install + seed runtime files |
 | `starter.bat` | Windows launcher |
-| `requirements.txt` | Dependencies |
-| `persona.txt` | Russ T. system prompt |
+| `requirements.txt` | Runtime dependencies (aligned with stable) |
+| `requirements-dev.txt` | Runtime + pytest |
+| `persona.txt` | Russ T. system prompt (active) |
 | `commands.md` | Full command reference |
-| `.env.example` | Template for `.env` (safe to commit) |
+| `docs/` | Architecture & provisioning docs |
+| `tests/` | pytest foundation |
+| `scripts/setup_dev.ps1` | Dev venv helper |
+| `scripts/build_release.py` | Build gitignored `RELEASE/` package |
+| `RELEASE/` | Output of the release builder (not committed) |
 
-**Runtime files (installer-created, git-ignored):** `journal.txt`, `macros.json`, `log.txt`, `.env`
+**Runtime (git-ignored):** `journal.txt`, `macros.json`, `log.txt`, `.env`
 
 ## Dependencies
 
 `discord.py`, `google-genai`, `python-dotenv`, `Pillow`, `requests`
+
+## Troubleshooting
+
+| Symptom | Check |
+|---------|--------|
+| Bot exits immediately | `DISCORD_TOKEN` in `.env`; read `log.txt` |
+| Utilities work, AI does not | `GEMINI_API_KEY` in project `.env` (not only shell env) |
+| AI ignores some channels | `APPROVED_CHANNELS` whitelist |
+| Persona feels wrong | Confirm `persona.txt` present; `!memorywipe` after edits |
+| `!explode` fails | Set `DAB_GIF_URL` or ensure bot can read the source message |
 
 ## License
 

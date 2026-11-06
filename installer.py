@@ -1,16 +1,15 @@
 """
-DabBot Environment Installer (Revision 40)
-==========================================
+DabBot Environment Installer
+============================
 A setup utility for the DabBot project. This script automates the initialization
 process by installing dependencies, verifying the environment, and creating
-necessary data files (journals, macros) for DabBot Revision 40.
+necessary data files (journals, macros). Revision is read from VERSION.
 
 Usage:
     Run this script directly via Python:
     python installer.py
 
 Author: Dack's DND Tools Project
-Date: January 2026
 """
 
 import sys
@@ -26,10 +25,24 @@ def get_script_directory():
     """
     return os.path.dirname(os.path.abspath(__file__))
 
-def print_header():
+
+def load_revision(base_dir: str) -> str:
+    version_path = os.path.join(base_dir, "VERSION")
+    try:
+        with open(version_path, "r", encoding="utf-8") as f:
+            rev = f.read().strip()
+            if rev:
+                return rev
+    except OSError:
+        pass
+    return "41"
+
+
+def print_header(revision: str):
     """Prints a visual header for the installer."""
+    label = f"Revision {revision}"
     print("======================================================")
-    print("       DABBOT ENVIRONMENT INSTALLER (Revision 40)     ")
+    print(f"   DABBOT ENVIRONMENT INSTALLER ({label})")
     print("======================================================")
     print("")
 
@@ -133,10 +146,10 @@ def final_verification(base_dir):
 
 def main():
     """Main execution flow."""
-    print_header()
-
     # Locate the script's directory
     base_dir = get_script_directory()
+    revision = load_revision(base_dir)
+    print_header(revision)
     print(f"Working Directory: {base_dir}")
 
     # Run Installation

@@ -1,6 +1,9 @@
 # Project
 OLD/
 
+# Built release packages (produced by scripts/build_release.py)
+RELEASE/
+
 # Dependencies
 node_modules/
 vendor/
@@ -37,3 +40,12 @@ venv/
 *.egg-info/
 dist/
 build/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Keep logs directory; ignore log contents
+logs/*
+!logs/.gitkeep

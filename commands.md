@@ -1,6 +1,6 @@
 # DabBot — commands & features
 
-Reference for **Revision 40** (`bot.py`). Message matching uses a **lowercased** copy of the message for most checks, so `!Help` and `!help` behave the same.
+Reference for the current build (`bot.py`; revision in `VERSION`). Message matching uses a **lowercased** copy of the message for most checks, so `!Help` and `!help` behave the same.
 
 ---
 

@@ -1,16 +1,12 @@
 """
-DabBot Revision 40 — Release alignment
-======================================
-A Discord bot combining utility tools with a distinct AI persona.
-
-Updates in Revision 40:
-- Unified Revision 40 across bot, installer, Windows launcher, README, and command reference.
+DabBot — Discord utilities + Russ T. Gemini persona
+===================================================
+Revision number is read from the VERSION file next to this script.
 
 Still in this build: Open5e v2 lookup (items in priority search; targeted `!lookup items …` to `/v2/items/`),
 Gemini chat from `persona.txt`, channel-scoped persona when `APPROVED_CHANNELS` is set.
 
 Author: Dack's DND Tools Project
-Date: April 2026
 """
 
 import os
@@ -35,7 +31,20 @@ from google.genai import types
 # 1. CONFIGURATION & SETUP
 # ==========================================
 
-_ENV_PATH = Path(__file__).resolve().parent / '.env'
+_ROOT = Path(__file__).resolve().parent
+
+
+def _load_revision() -> str:
+    try:
+        return (_ROOT / "VERSION").read_text(encoding="utf-8").strip() or "41"
+    except OSError:
+        return "41"
+
+
+REVISION = _load_revision()
+REVISION_LABEL = f"Revision {REVISION}"
+
+_ENV_PATH = _ROOT / '.env'
 # override=True: values in .env win over pre-set machine/shell environment variables
 load_dotenv(_ENV_PATH, override=True)
 # Gemini key is read only from this .env file (not from os.environ leftovers)
@@ -328,7 +337,7 @@ def build_dynamic_embed(result: Dict[str, Any]) -> discord.Embed:
 async def on_ready():
     global _startup_message_sent
     logging.info('=' * 40)
-    logging.info(' DabBot Revision 40 is ONLINE')
+    logging.info(f' DabBot {REVISION_LABEL} is ONLINE')
     logging.info(' System: Encyclopedia mode (Open5e + Gemini persona)')
     logging.info('=' * 40)
 
@@ -345,7 +354,7 @@ async def on_ready():
             ch = await bot.fetch_channel(target_id)
         if ch is not None:
             await ch.send(
-                '*[Systems online]* DabBot Revision 40 — encyclopedia mode. `!help` for the manual.'
+                f'*[Systems online]* DabBot {REVISION_LABEL} — encyclopedia mode. `!help` for the manual.'
             )
         else:
             logging.warning(f'Startup message: channel {target_id} not found')
@@ -362,7 +371,7 @@ async def on_message(message):
     # --- GLOBAL UTILITIES ---
 
     if msg_content == "!help":
-        embed = discord.Embed(title="🛠️ RUSS T. MANUAL (Revision 40)", color=EMBED_COLOR)
+        embed = discord.Embed(title=f"🛠️ RUSS T. MANUAL ({REVISION_LABEL})", color=EMBED_COLOR)
         if bot.user.avatar: embed.set_thumbnail(url=bot.user.avatar.url)
         embed.add_field(name="🎲 DICE", value="`!roll 1d20`\n`!save sword 2d6`", inline=False)
         embed.add_field(name="🔎 COMPENDIUM", value="`!lookup [name]` (Auto-search)\n`!lookup [category] [name]` (Targeted)", inline=False)
@@ -531,4 +540,13 @@ async def on_message(message):
         logging.error(f"Crash: {e}")
         await message.reply(format_gemini_user_error(e))
 
-bot.run(DISCORD_TOKEN)
+if __name__ == "__main__":
+    if not DISCORD_TOKEN:
+        logging.critical("DISCORD_TOKEN is missing! Check your .env file.")
+        raise SystemExit(1)
+    if not GEMINI_API_KEY:
+        logging.warning(
+            "GEMINI_API_KEY is missing. Utility commands will work; "
+            "AI chat and !lookup Gemini summaries will not."
+        )
+    bot.run(DISCORD_TOKEN)
